@@ -1,36 +1,87 @@
 const D='https://cdn.jsdelivr.net/npm/';
 importScripts('app.js');
-const GR={JavaScript:'javascript',TypeScript:'typescript',Python:'python',Java:'java',C:'c','C++':'cpp','C#':'c_sharp',PHP:'php',Go:'go',Rust:'rust',Ruby:'ruby',Shell:'bash'};
-let parser;const grammars={};
+const GR={JavaScript:'javascript',TypeScript:'typescript',Python:'python',Java:'java',C:'c','C++':'cpp','C#':'c_sharp',PHP:'php',Go:'go',Rust:'rust',Shell:'bash',Kotlin:'kotlin',Swift:'swift'};
+let parser;const grammars={},cache={};
 const val=(o,k)=>typeof o[k]==='function'?o[k]():o[k];
-async function treeErrors(code,g){
+function change(a,b){let s=0;const m=Math.min(a.length,b.length);while(s<m&&a[s]===b[s])s++;
+ let x=a.length,y=b.length;while(x>s&&y>s&&a[x-1]===b[y-1]){x--;y--}
+ const pos=(t,i)=>{let row=0,last=-1;for(let j=t.indexOf('\n');j>=0&&j<i;j=t.indexOf('\n',j+1)){row++;last=j}return{row,column:i-last-1}};
+ return{startIndex:s,oldEndIndex:x,newEndIndex:y,startPosition:pos(a,s),oldEndPosition:pos(a,x),newEndPosition:pos(b,y)}}
+async function parse(code,g){
  if(!parser){importScripts(D+'web-tree-sitter@0.20.8/tree-sitter.js');
   await TreeSitter.init({locateFile:()=>D+'web-tree-sitter@0.20.8/tree-sitter.wasm'});parser=new TreeSitter()}
  grammars[g]||=await TreeSitter.Language.load(D+'tree-sitter-wasms@0.1.11/out/tree-sitter-'+g+'.wasm');
  parser.setLanguage(grammars[g]);
- const tree=parser.parse(code),c=tree.walk(),e=[];let down=true;
- while(e.length<5000){
-  if(down){const n=val(c,'currentNode'),line=n.startPosition.row+1,bad=n.type==='ERROR';
-   if(val(n,'isMissing'))e.push([line,`Missing "${n.type}"`]);
-   else if(bad)e.push([line,`Syntax error near "${n.text.slice(0,30).split('\n')[0]}"`]);
-   if(!bad&&val(n,'hasError')&&c.gotoFirstChild())continue}
+ const old=cache[g];if(old&&old.code===code)return{tree:old.tree,reused:true};
+ if(old)old.tree.edit(change(old.code,code));
+ const tree=parser.parse(code,old&&old.tree);old&&old.tree.delete();cache[g]={code,tree};
+ return{tree,reused:!!old}}
+function walk(tree,visit){const c=tree.walk();let down=true;
+ for(;;){if(down&&visit(val(c,'currentNode'))&&c.gotoFirstChild())continue;
   if(c.gotoNextSibling()){down=true;continue}
-  if(!c.gotoParent())break;down=false}
- tree.delete();return e}
+  if(!c.gotoParent())return;down=false}}
+let prism;
+async function ruby_parse(code){
+ if(!prism){const{WASI}=await import(D+'@bjorn3/browser_wasi_shim@0.3.0/dist/index.js'),{parsePrism}=await import(D+'@ruby/prism@1.4.0/src/parsePrism.js');
+  const wasi=new WASI([],[],[]),{instance}=await WebAssembly.instantiate(await(await fetch(D+'@ruby/prism@1.4.0/src/prism.wasm')).arrayBuffer(),{wasi_snapshot_preview1:wasi.wasiImport});
+  wasi.initialize(instance);prism=c=>parsePrism(instance.exports,c)}
+ return prism(code)}
 async function check(code,L){
- if(GR[L])try{const errors=await treeErrors(code,GR[L]);
+ if(L==='Ruby')try{const bytes=new TextEncoder().encode(code);return{full:true,errors:(await ruby_parse(code)).errors.map(e=>[new TextDecoder().decode(bytes.slice(0,e.location.startOffset)).split('\n').length,e.message])}}catch(x){}
+ if(L==='Lua')try{importScripts(D+'luaparse@0.3.1/luaparse.js');
+  try{luaparse.parse(code,{luaVersion:'5.3'});return{errors:[],full:true}}catch(x){if(!x.line)throw x;return{errors:[[x.line,x.message]],full:true}}}catch(x){}
+ if(GR[L])try{const{tree,reused}=await parse(code,GR[L]),errors=[];
+  walk(tree,n=>{if(errors.length>=5000)return false;const line=n.startPosition.row+1;
+   if(val(n,'isMissing'))errors.push([line,`Missing "${n.type}"`]);
+   else if(n.type==='ERROR'){errors.push([line,`Syntax error near "${n.text.slice(0,30).split('\n')[0]}"`]);return false}
+   return val(n,'hasError')});
   if(L==='Python')errors.push(...findErrors(code,L).filter(x=>/tabs|print/.test(x[1])));
-  return{errors,full:true}}catch(x){if(L==='JavaScript')importScripts(D+'acorn@8.11.3/dist/acorn.js')}
+  let unsure=false;
+  if(L==='C'||L==='C++'){const names=[...code.matchAll(/^\s*#\s*define\s+(\w+)/gm)].map(m=>m[1]),lines=code.split('\n');
+   for(const e of errors){const s=lines[e[0]-1]||'';
+    if(s.trim().startsWith('#')||/\b[A-Z][A-Z0-9_]{2,}\b/.test(s)||names.some(n=>s.includes(n))){e[1]+=' (may be a macro: confirm with the compiler)';unsure=true}}}
+  return{errors,full:true,reused,unsure}}catch(x){if(L==='JavaScript')importScripts(D+'acorn@8.11.3/dist/acorn.js')}
  return{errors:findErrors(code,L),full:L==='JSON'}}
 const P={JavaScript:['babel','babel','estree'],TypeScript:['typescript','typescript','estree'],JSON:['json','babel','estree'],CSS:['css','postcss'],HTML:['html','html','babel','estree','postcss'],YAML:['yaml','yaml']};
+const prettierBase=()=>importScripts(D+'prettier@3.3.3/standalone.js');
 const wasm=async p=>{const m=await import(D+'@wasm-fmt/'+p);await m.default();return m};
-async function pretty(code,L){
- if(P[L]){const[parserName,...plugins]=P[L];
-  importScripts(D+'prettier@3.3.3/standalone.js',...plugins.map(p=>D+`prettier@3.3.3/plugins/${p}.js`));
-  return prettier.format(code,{parser:parserName,plugins:Object.values(prettierPlugins),tabWidth:L==='JSON'?2:4})}
+let rust;
+function ruby(code){let d=0,here=null;return code.split('\n').map(s=>{
+ if(here){if(s.trim()===here)here=null;return s}
+ const t=s.trim(),h=t.match(/<<[~-]?['"]?([A-Z_]+)/);
+ const bare=t.replace(/(["'])(?:\\.|(?!\1).)*\1/g,'""').replace(/\s*#.*$/,'');
+ if(/^(end\b|[}\])])/.test(bare))d--;
+ const mid=/^(else|elsif|when|in|rescue|ensure)\b/.test(bare);
+ const line=t?'  '.repeat(Math.max(0,d-(mid?1:0)))+t:'';
+ if(/^(def|class|module|if|unless|while|until|for|case|begin)\b|^\w+\s*=\s*(if|unless|case|begin)\b|\bdo(\s*\|[^|]*\|)?$|[{\[(]$/.test(bare)&&!/\bend$/.test(bare)&&!/^def [\w.?!]+(\(.*\))?\s*=\s/.test(bare))d++;
+ if(h)here=h[1];return line}).join('\n')}
+const shape=async c=>JSON.stringify((await ruby_parse(c)).value,(k,v)=>/loc|nodeid/i.test(k)?undefined:typeof v==='bigint'?String(v):v);
+async function run(code,L){
+ if(P[L]){const[name,...plugins]=P[L];prettierBase();importScripts(...plugins.map(p=>D+`prettier@3.3.3/plugins/${p}.js`));
+  return prettier.format(code,{parser:name,plugins:Object.values(prettierPlugins),tabWidth:L==='JSON'?2:4})}
+ if(L==='PHP'){prettierBase();importScripts(D+'@prettier/plugin-php@0.22.4/standalone.js');
+  return prettier.format(code,{parser:'php',plugins:[prettierPlugins.php],tabWidth:4})}
+ if(L==='SQL'){importScripts(D+'sql-formatter@15.6.10/dist/sql-formatter.min.js');let error;
+  for(const language of['mysql','plsql','postgresql','sql'])try{return sqlFormatter.format(code,{language,tabWidth:4})}catch(x){error=x}
+  throw error}
+ if(L==='Rust'){if(!rust){const{createFromBuffer}=await import(D+'@dprint/formatter@0.4.1/esm/mod.js');
+   rust=createFromBuffer(await(await fetch(D+'@dprint/rustfmt@0.7.1/plugin.wasm')).arrayBuffer())}
+  return rust.formatText({filePath:'a.rs',fileText:code})}
  const ext={C:'c','C++':'cpp','C#':'cs',Java:'java'}[L];
  if(ext)return(await wasm('clang-format@23.1.7/clang-format-web.js')).format(code,'a.'+ext,'{BasedOnStyle: LLVM, IndentWidth: 4}');
  if(L==='Python')return(await wasm('ruff_fmt@0.15.0/ruff_fmt_web.js')).format(code,'a.py');
  if(L==='Go')return(await wasm('gofmt@0.6.0/gofmt_web.js')).format(code);
+ if(L==='Shell')return(await wasm('shfmt@0.2.0/shfmt_web.js')).format(code,'a.sh');
+ if(L==='Lua')return(await wasm('lua_fmt@0.1.0/lua_fmt.js')).format(code,'a.lua');
+ if(L==='Dart')return(await wasm('dart_fmt@0.1.0/dart_fmt.js')).format(code,'a.dart');
+ if(L==='Ruby'){const out=ruby(code);if(await shape(code)!==await shape(out))throw Error('Formatting could change what this Ruby code does, so it was left unchanged.');return out}
  return reindent(code,L)}
-onmessage=async({data:{op,code,L}})=>{try{postMessage({r:await(op==='check'?check:pretty)(code,L)})}catch(x){postMessage({err:String(x.message||x)})}};
+async function pretty(code,L,force){
+ const before=(await check(code,L)).errors;
+ if(before.length&&!force)return{blocked:before};
+ const out=await run(code,L);
+ if((await check(out,L)).errors.length>before.length)throw Error('Formatting would add errors, so your code was left unchanged.');
+ return{out}}
+let queue=Promise.resolve();
+onmessage=({data:{id,op,code,L,force}})=>{queue=queue.then(async()=>{
+ try{postMessage({id,r:await(op==='check'?check(code,L):pretty(code,L,force))})}catch(x){postMessage({id,err:String(x.message||x)})}})};
