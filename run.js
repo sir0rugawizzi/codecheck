@@ -9,7 +9,7 @@ box.innerHTML=`<h2>Compile and run</h2>
 <pre id="result" role="status"></pre><iframe id="preview" sandbox="allow-scripts" title="HTML preview" hidden style="width:100%;height:300px;background:#fff"></iframe>
 <details><summary>Server settings</summary><div class="row"><input id="server" value="https://ce.judge0.com" aria-label="Server address"><input id="token" type="password" placeholder="Token (only if your server needs one)"></div></details>`;
 document.getElementById('list').after(box);
-const names={JavaScript:/^JavaScript/,TypeScript:/^TypeScript/,Python:/^Python \(3/,Java:/^Java \(/,C:/^C \(GCC/,'C++':/^C\+\+ \(GCC/,'C#':/^C# /,PHP:/^PHP/,Go:/^Go /,Rust:/^Rust/,SQL:/^SQL/,Ruby:/^Ruby/,Shell:/^Bash/};
+const names={JavaScript:/^JavaScript/,TypeScript:/^TypeScript/,Python:/^Python \(3/,Java:/^Java \(/,C:/^C \(GCC/,'C++':/^C\+\+ \(GCC/,'C#':/^C# /,PHP:/^PHP/,Go:/^Go /,Rust:/^Rust/,SQL:/^SQL/,Ruby:/^Ruby/,Shell:/^Bash/,Lua:/^Lua/,Kotlin:/^Kotlin/,Swift:/^Swift/};
 const enc=s=>{let b='';for(const x of new TextEncoder().encode(s))b+=String.fromCharCode(x);return btoa(b)};
 const dec=s=>s?new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0))):'';
 let list=[];

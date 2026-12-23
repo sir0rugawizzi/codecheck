@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const LANGS=['Auto','JavaScript','TypeScript','Python','Java','C','C++','C#','PHP','Go','Rust','SQL','Ruby','Shell','HTML','CSS','JSON','XML','YAML','Other'];
+const LANGS=['Auto','JavaScript','TypeScript','Python','Java','C','C++','C#','PHP','Go','Rust','SQL','Ruby','Shell','HTML','CSS','JSON','XML','YAML','Lua','Kotlin','Swift','Dart','Other'];
 if(self.document)LANGS.forEach(l=>$('lang').add(new Option(l)));
 function detect(c){const t=c.trim();
  if(/^[\[{]/.test(t)&&/^[\[{]\s*["\[{\]}]/.test(t))return'JSON';
@@ -79,7 +79,7 @@ function findErrors(code,L){
 
 function reindent(code,L){
  const r=scan(code,L);
- const braces=['TypeScript','Java','C','C++','C#','PHP','Go','Rust','Other'].includes(L)&&code.includes('{')&&!code.includes('?>');
+ const braces=['TypeScript','Java','C','C++','C#','PHP','Go','Rust','Kotlin','Swift','Dart','Other'].includes(L)&&code.includes('{')&&!code.includes('?>');
  const unit=L==='Go'?'\t':'    ';let prev='';
  const spaces=/^ /m.test(code);
  return r.lines.map((s,i)=>{const row=r.info[i];if(row.inside)return s;
