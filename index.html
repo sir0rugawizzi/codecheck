@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CodeCheck</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#2b3a8c">
+<style>
+:root{--bg:#eef1f8;--card:#fff;--ink:#17203d;--accent:#2b3a8c;--bad:#b3261e;--line:#c5cce0;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#141a30;--card:#1d2542;--ink:#e8ebf7;--accent:#93a4ff;--bad:#ff8a80;--line:#384268;color-scheme:dark}}
+body{margin:0 auto;max-width:900px;padding:16px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+h1{margin:0 0 12px;color:var(--accent)}
+textarea,select,input,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}
+textarea{width:100%;box-sizing:border-box;height:50vh;font:14px/1.5 ui-monospace,Consolas,monospace;white-space:pre;tab-size:4}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button{cursor:pointer}button.main{background:var(--accent);color:var(--card);border-color:var(--accent)}
+li{cursor:pointer;margin:6px 0;color:var(--bad)}
+pre{white-space:pre-wrap;background:var(--card);padding:10px;border-radius:6px}
+input{flex:1;min-width:180px}
+</style></head><body>
+<h1>CodeCheck</h1>
+<div class="row"><select id="lang" aria-label="Language"></select>
+<button class="main" id="check">Find errors</button><button class="main" id="format">Format</button>
+<button id="undo">Undo format</button><button id="copy">Copy</button>
+<input type="file" id="file" aria-label="Open a code file"></div>
+<textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste your code here"></textarea>
+<p id="status" role="status"></p><ul id="list"></ul>
+<details><summary>Deeper check with AI (any language, needs internet)</summary>
+<p>Uses your own Gemini API key from Google AI Studio. Your code is sent to Google, so remove passwords and private data.</p>
+<div class="row"><input id="key" type="password" placeholder="API key"><button id="load">Load models</button>
+<select id="model" aria-label="Model"></select><button id="ai">Ask AI</button></div>
+<label><input type="checkbox" id="remember" style="flex:0;min-width:0"> Remember key on this device</label>
+<pre id="out"></pre></details>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-html.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.js"></script>
+<script src="app.js"></script>
+</body></html>
