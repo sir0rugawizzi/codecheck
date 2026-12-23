@@ -1,0 +1,7 @@
+{"name":"codecheck","version":"1.0.0","description":"Format code and find errors","homepage":"https://sir0rugawizzi.github.io/codecheck/",
+"author":{"name":"sir0rugawizzi","email":"240047917+sir0rugawizzi@users.noreply.github.com"},"main":"main.js",
+"scripts":{"build":"electron-builder"},
+"devDependencies":{"electron":"45.8.2","electron-builder":"26.18.0"},
+"build":{"appId":"io.github.sir0rugawizzi.codecheck","productName":"CodeCheck","icon":"icon.png","files":["main.js","web/**"],
+"artifactName":"CodeCheck-${version}-${os}-${arch}.${ext}",
+"win":{"target":"nsis"},"linux":{"target":["deb","AppImage"],"category":"Development"},"mac":{"target":"dmg","identity":null}}}

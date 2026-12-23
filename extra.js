@@ -52,7 +52,9 @@ let filename='code.txt',typing;
 $('file').onchange=guard(async()=>{const f=$('file').files[0];if(!f)return;
  if(f.size>5e6)return say('That file is over 5 MB, too large to open here.');
  filename=f.name;$('lang').value=EXT[f.name.split('.').pop().toLowerCase()]||'Auto';area.value=await f.text();mode()});
-$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([area.value]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('save').onclick=async()=>{const C=self.Capacitor;
+ if(C&&C.isNativePlatform&&C.isNativePlatform()){try{const{uri}=await C.Plugins.Filesystem.writeFile({path:filename,data:area.value,directory:'CACHE',encoding:'utf8'});await C.Plugins.Share.share({files:[uri]})}catch(e){say(e.message)}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([area.value]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 try{area.value=localStorage.getItem('draft')||''}catch{}
 cm.on('change',()=>{clearTimeout(typing);typing=setTimeout(()=>{try{localStorage.setItem('draft',area.value)}catch{}
  if($('live').checked&&area.value.trim())guard(check)()},900)});
