@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const LANGS=['Auto','JavaScript','TypeScript','Python','Java','C','C++','C#','PHP','Go','Rust','SQL','Ruby','Shell','HTML','CSS','JSON','XML','YAML','Other'];
-LANGS.forEach(l=>$('lang').add(new Option(l)));
+if(self.document)LANGS.forEach(l=>$('lang').add(new Option(l)));
 function detect(c){const t=c.trim();
  if(/^[\[{]/.test(t)&&/^[\[{]\s*["\[{\]}]/.test(t))return'JSON';
  if(/^<\?xml/.test(t))return'XML';if(/^<\?php/.test(t))return'PHP';if(/^</.test(t))return'HTML';
@@ -17,10 +17,10 @@ const lang=()=>$('lang').value==='Auto'?detect($('code').value):$('lang').value;
 function scan(code,L){
  const hash=['Python','Ruby','Shell','PHP','YAML'].includes(L);
  const slash=!['Python','Ruby','Shell','SQL','YAML'].includes(L);
- const lines=code.split('\n'),errors=[],stack=[],info=[];let mode=null,start=0;
+ const lines=code.split('\n'),snaps={v:[]},errors=[],stack=[],info=[];let mode=null,start=0;
  const pair={')':'(',']':'[','}':'{'};
  lines.forEach((s,n)=>{
-  const row={inside:!!mode,stack:stack.slice(),bare:''};info.push(row);
+  const row={inside:!!mode,stack:snaps.v.length===stack.length&&snaps.v[stack.length-1]===stack[stack.length-1]?snaps.v:(snaps.v=stack.slice()),bare:''};info.push(row);
   for(let i=0;i<s.length;i++){const c=s[i],two=c+s[i+1];
    if(mode){
     if(mode.esc&&c==='\\'){i++;continue}
@@ -50,8 +50,9 @@ function htmlErrors(code){const e=[],st=[];
  const c=code.replace(/<!--[\s\S]*?-->/g,blank).replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi,(m,a,b,body,z)=>a+blank(body)+z);
  const voids='area base br col embed hr img input link meta source track wbr'.split(' ');
  const optional='p li dt dd tr td th option thead tbody html head body'.split(' ');
+ let at=0,ln=1;
  for(const m of c.matchAll(/<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g)){
-  const [,close,raw,rest]=m,tag=raw.toLowerCase(),line=c.slice(0,m.index).split('\n').length;
+  const [,close,raw,rest]=m,tag=raw.toLowerCase(),line=(()=>{for(;at<m.index;at++)if(c[at]==='\n')ln++;return ln})();
   if(voids.includes(tag)||rest.endsWith('/'))continue;
   if(!close){st.push({tag,line});continue}
   const i=st.map(x=>x.tag).lastIndexOf(tag);
@@ -111,6 +112,7 @@ function show(){const L=lang(),e=findErrors($('code').value,L).sort((a,b)=>a[0]-
   $('list').append(li)});
  const full=['JavaScript','JSON','XML'].includes(L);
  $('status').textContent=`${L}: `+(e.length?`${e.length} problem(s) found`:full?'no syntax errors':'no problems in the basic checks. This is not a full compile; use the AI check or a compiler.')}
+if(self.document){
 let before=null;
 $('check').onclick=()=>{try{show()}catch(x){$('status').textContent='Could not check: '+x.message}};
 $('format').onclick=()=>{try{const v=$('code').value;$('code').value=format(v,lang());before=v;show()}
@@ -134,3 +136,4 @@ $('ai').onclick=async()=>{if(!$('model').value){$('out').textContent='Load model
  const d=await call($('model').value+':generateContent',{contents:[{parts:[{text:`Find the errors in this ${lang()} code. For each give the line number, the problem and the fix. Then give the corrected, formatted code.\n\n${$('code').value}`}]}]});
  $('out').textContent=d.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'No answer returned.'}catch(x){$('out').textContent=x.message}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+}

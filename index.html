@@ -4,7 +4,9 @@
 <title>CodeCheck</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
 <meta name="theme-color" content="#2b3a8c">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
 <style>
+.CodeMirror{height:50vh;border:1px solid var(--line);border-radius:6px;font-size:14px}
 :root{--bg:#eef1f8;--card:#fff;--ink:#17203d;--accent:#2b3a8c;--bad:#b3261e;--line:#c5cce0;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#141a30;--card:#1d2542;--ink:#e8ebf7;--accent:#93a4ff;--bad:#ff8a80;--line:#384268;color-scheme:dark}}
 body{margin:0 auto;max-width:900px;padding:16px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
@@ -34,6 +36,8 @@ input{flex:1;min-width:180px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-css.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-html.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
 <script src="app.js"></script>
 <script src="run.js"></script>
+<script src="extra.js"></script>
 </body></html>
