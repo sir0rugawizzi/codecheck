@@ -25,12 +25,9 @@ const opts=document.createElement('div');opts.className='row';
 opts.innerHTML=`<label><input type="checkbox" id="live" checked> Check as I type</label><label><input type="checkbox" id="cc"> Confirm C and C++ with a real compiler (sends code to the server)</label><button id="save">Download code</button>`;
 $('status').before(opts);
 async function compiler(code,L){
- const re=L==='C'?/^C \(GCC/:/^C\+\+ \(GCC/;
- const id=(await api('/languages')).filter(l=>re.test(l.name)).sort((a,b)=>b.id-a.id)[0].id;
- const d=await submit({language_id:id,source_code:enc(code),compiler_options:'-fsyntax-only'});
- if(d.status.id!==6)return[];
- const text=dec(d.compile_output),found=[...text.matchAll(/^main\.\w+:(\d+):\d+: (?:fatal )?error: (.*)$/gm)].map(m=>[+m[1],m[2]]);
- return found.length?found:[[1,text.slice(0,300)]]}
+ const d=await runCode({lang:L,code,files:[],options:'-fsyntax-only'});
+ const found=[...d.compile.matchAll(/^prog\.\w+:(\d+):\d+: (?:fatal )?error: (.*)$/gm)].map(m=>[+m[1],m[2]]);
+ return found.length?found:/error/.test(d.compile)?[[1,d.compile.slice(0,300)]]:[]}
 async function check(manual){const L=lang(),code=area.value;say('Checking…');
  const real=manual===true&&$('cc').checked&&(L==='C'||L==='C++');
  const r=real?{errors:await compiler(code,L),full:true}:L==='XML'?{errors:findErrors(code,L),full:true}:await job({op:'check',code,L});
@@ -59,61 +56,57 @@ try{area.value=localStorage.getItem('draft')||''}catch{}
 cm.on('change',()=>{clearTimeout(typing);typing=setTimeout(()=>{try{localStorage.setItem('draft',area.value)}catch{}
  if($('live').checked&&area.value.trim())guard(check)()},900)});
 cm.setOption('extraKeys',{'Ctrl-Enter':()=>$('run').click(),'Cmd-Enter':()=>$('run').click(),'Shift-Ctrl-F':()=>$('format').click()});
-async function submit(body){const{token}=await api('/submissions?base64_encoded=true',body);
- for(let i=0;i<60;i++){await new Promise(f=>setTimeout(f,1000));const d=await api(`/submissions/${token}?base64_encoded=true`);if(d.status.id>2)return d}
- throw Error('Timed out waiting for the server.')}
-
-async function api(path,body){const headers={'Content-Type':'application/json'};if($('token').value)headers['X-Auth-Token']=$('token').value;
- const r=await fetch($('server').value.replace(/\/$/,'')+path,{method:body?'POST':'GET',headers,body:body&&JSON.stringify(body)});
- if(!r.ok)throw Error('Server error '+r.status);return r.json()}
-
-$('ai').onclick=async()=>{const out=$('out');
- if(!$('model').value)return out.textContent='Load models first.';
- const parts=[];let text='',first=1;
- area.value.split('\n').forEach((s,i)=>{if(text&&text.length+s.length>30000){parts.push([first,text]);text='';first=i+1}text+=s+'\n'});parts.push([first,text]);
- $('ai').disabled=true;out.textContent='';
- try{for(const[i,[start,code]]of parts.entries()){
-  const head=document.createTextNode(`\nPart ${i+1} of ${parts.length} (from line ${start})\n`);out.append(head);
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/${$('model').value}:generateContent`,{method:'POST',headers:{'x-goog-api-key':$('key').value.trim(),'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:`Find the errors in this ${lang()} code. It is one part of a larger file and starts at line ${start}, so do not report things only because they are defined or closed in another part. Give line numbers, problems and corrected lines.\n\n${code}`}]}]})});
-  const d=await r.json();if(!r.ok)throw Error(d.error?.message||r.status);
-  out.append(d.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'No answer returned.')}}
- catch(x){out.append('\n'+x.message)}$('ai').disabled=false};
-
 const box=document.createElement('section');
-box.innerHTML=`<h2>Run a project</h2><p>Choose a folder, a .zip file or several files. Python starts at main.py. Java finds the class with main.</p>
-<div class="row"><select id="ptype" aria-label="Project type"><option>C</option><option>C++</option><option>Java</option><option>Python</option></select>
-<label>Folder <input type="file" id="pdir" webkitdirectory multiple></label><label>Files or zip <input type="file" id="pfiles" multiple></label><button class="main" id="prun">Run project</button></div><pre id="pout" role="status"></pre>`;
+box.innerHTML=`<h2>Run a project</h2><p>Choose a folder, a .zip file or several files. Library folders such as venv and node_modules are skipped.</p>
+<div class="row"><select id="ptype" aria-label="Project type"><option>Python</option><option>C</option><option>C++</option><option>Java</option></select>
+<input id="pmain" placeholder="Start file (optional), e.g. src/app.py" aria-label="Start file"></div>
+<div class="row"><label>Folder <input type="file" id="pdir" webkitdirectory multiple></label><label>Files or zip <input type="file" id="pfiles" multiple></label><button class="main" id="prun">Run project</button></div><pre id="pout" role="status"></pre>`;
 $('preview').parentNode.append(box);
 for(const[a,b]of[['pdir','pfiles'],['pfiles','pdir']])$(a).onchange=()=>$(b).value='';
-const G='/usr/local/gcc-9.2.0/',J='/usr/local/openjdk13/bin/';
-const enc=s=>{let b='';for(const x of new TextEncoder().encode(s))b+=String.fromCharCode(x);return btoa(b)};
-const dec=s=>s?new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0))):'';
-async function collect(){
- const picked=[...$('pdir').files,...$('pfiles').files];let files=[];
- if(picked.length===1&&/\.zip$/i.test(picked[0].name)){const z=await JSZip.loadAsync(picked[0]);
-  for(const f of Object.values(z.files))if(!f.dir)files.push([f.name,await f.async('uint8array')])}
- else for(const f of picked)files.push([f.webkitRelativePath||f.name,new Uint8Array(await f.arrayBuffer())]);
- files=files.filter(([p])=>!/(^|\/)(\.git|node_modules|__MACOSX|__pycache__)\//.test(p));
- const top=files[0]?.[0].split('/')[0]+'/';
- if(files.every(([p])=>p.startsWith(top)))files=files.map(([p,d])=>[p.slice(top.length),d]);
- return files}
-function scripts(type,files){
- const all=(ext,cmd)=>`find . -name '*.${ext}' -print0 | xargs -0 sh -c '${cmd}' sh`;
- if(type==='C')return[all('c',`${G}bin/gcc -I. -Iinclude -o app "$@" -lm`),'./app'];
- if(type==='C++')return[all('cpp',`${G}bin/g++ -I. -Iinclude -o app "$@"`),`LD_LIBRARY_PATH=${G}lib64 ./app`];
- if(type==='Python'){if(!files.some(([p])=>p==='main.py'))throw Error('No main.py at the top of the project.');return['','/usr/local/python-3.8.1/bin/python3 main.py']}
- for(const[p,d]of files){if(!p.endsWith('.java'))continue;const s=new TextDecoder().decode(d);
-  if(!/void\s+main\s*\(/.test(s))continue;const pkg=s.match(/^\s*package\s+([\w.]+)/m);
-  return[`mkdir -p out && `+all('java',`${J}javac -d out "$@"`),`${J}java -cp out ${pkg?pkg[1]+'.':''}${p.split('/').pop().slice(0,-5)}`]}
- throw Error('No Java class with a main method was found.')}
-$('prun').onclick=async()=>{const out=$('pout');
+const SKIP=/(^|\/)(\.[^/]+|node_modules|__MACOSX|__pycache__|venv|env|site-packages|dist|build|target)\//;
+const KEEP={Python:/\.(py|txt|json|csv|ini|toml|ya?ml)$/i,C:/\.(c|h|txt|csv)$/i,'C++':/\.(cpp|cc|cxx|c|h|hpp|hh|txt|csv)$/i,Java:/\.(java|txt|csv|json|properties)$/i};
+async function collect(type){
+ const picked=[...$('pdir').files,...$('pfiles').files];let list=[];
+ if(picked.length===1&&/\.zip$/i.test(picked[0].name)){
+  if(!self.JSZip)await script('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const z=await JSZip.loadAsync(picked[0]);
+  list=Object.values(z.files).filter(f=>!f.dir).map(f=>({path:f.name,read:()=>f.async('string')}))}
+ else list=picked.map(f=>({path:f.webkitRelativePath||f.name,size:f.size,read:()=>f.text()}));
+ const top=(list[0]?.path.split('/')[0]||'')+'/';
+ if(list.every(f=>f.path.startsWith(top)))list.forEach(f=>f.path=f.path.slice(top.length));
+ return list.filter(f=>!SKIP.test(f.path)&&KEEP[type].test(f.path)&&!(f.size>5e5))}
+const depth=p=>p.split('/').length;
+async function findStart(type,list){
+ const wanted=$('pmain').value.trim();
+ if(wanted){const f=list.find(f=>f.path===wanted);if(!f)throw Error(`"${wanted}" is not in the project.`);return f}
+ const source={Python:/\.py$/,C:/\.c$/,'C++':/\.(cpp|cc|cxx)$/,Java:/\.java$/}[type];
+ const files=list.filter(f=>source.test(f.path)).sort((a,b)=>depth(a.path)-depth(b.path));
+ if(!files.length)throw Error(`No ${type} files found. Check the project type.`);
+ if(type==='Python'){const named=['main.py','app.py','__main__.py','run.py'];
+  for(const n of named){const f=files.find(f=>f.path.split('/').pop()===n);if(f)return f}}
+ const test=type==='Python'?/__name__\s*==\s*['"]__main__['"]/:type==='Java'?/static\s+(final\s+)?void\s+main\s*\(/:/\bmain\s*\(/;
+ const found=[];
+ for(const f of files.slice(0,300)){if(test.test(await f.read()))found.push(f);if(found.length>5)break}
+ if(found.length===1)return found[0];
+ if(files.length===1)return files[0];
+ throw Error(`Type the start file in the box above. Possible choices:\n${(found.length?found:files).slice(0,6).map(f=>f.path).join('\n')}`)}
+$('prun').onclick=async()=>{const out=$('pout'),type=$('ptype').value;
  if(!$('pdir').files.length&&!$('pfiles').files.length)return out.textContent='Choose a folder or files first.';
  $('prun').disabled=true;out.textContent='Running…';
- try{if(!self.JSZip)await script('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
-  const files=await collect(),[compile,run]=scripts($('ptype').value,files),zip=new JSZip();
-  for(const[p,d]of files)zip.file(p,d);
-  if(compile)zip.file('compile',compile);zip.file('run',run);
-  const d=await submit({language_id:89,additional_files:await zip.generateAsync({type:'base64',compression:'DEFLATE'}),stdin:enc($('stdin').value)});
-  out.textContent=[d.status.description,dec(d.compile_output),dec(d.stdout),dec(d.stderr),dec(d.message)].filter(Boolean).join('\n')
+ try{let list=await collect(type);
+  const start=await findStart(type,list),root=type==='Python'?start.path.slice(0,start.path.lastIndexOf('/')+1):'';
+  list=list.filter(f=>f.path.startsWith(root));
+  if(list.length>200)throw Error(`${list.length} files is too many to send (the limit is 200). Choose a smaller folder.`);
+  const files=[];let total=0;
+  for(const f of list){const code=await f.read();total+=code.length;files.push({file:f.path.slice(root.length),code})}
+  if(total>1e6)throw Error('The project is over 1 MB, too large to send.');
+  const main=start.path.slice(root.length);let code=files.find(f=>f.file===main).code,extra=files.filter(f=>f.file!==main),options='';
+  if(type==='C'||type==='C++')options=[...extra.filter(f=>(type==='C'?/\.c$/:/\.(cpp|cc|cxx)$/).test(f.file)).map(f=>f.file),'-I.','-Iinclude','-lm'].join('\n');
+  if(type==='Java'){const pkg=code.match(/^\s*package\s+([\w.]+)/m),name=main.split('/').pop().slice(0,-5);
+   code=`class Launcher{public static void main(String[] a)throws Exception{${pkg?pkg[1]+'.':''}${name}.main(a);}}`;
+   extra=files.map(f=>({file:f.file.endsWith(name+'.java')&&!pkg?name+'.java':f.file,code:f.code}));
+   options=extra.filter(f=>f.file.endsWith('.java')).map(f=>f.file).join('\n')}
+  out.textContent=`Running ${start.path} with ${extra.length} other file(s)…`;
+  out.textContent=`Start file: ${start.path}\n`+runReport(await runCode({lang:type,code,files:extra,options,stdin:$('stdin').value}))
  }catch(x){out.textContent=x.message}$('prun').disabled=false};
 })();
