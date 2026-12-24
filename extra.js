@@ -38,6 +38,13 @@ let before=null;
 $('check').onclick=guard(()=>check(true));
 $('format').onclick=guard(async()=>{const code=area.value,L=lang();say('Formatting…');
  let r=await job({op:'format',code,L});
+ if(r.blocked&&L==='Python'){render(r.blocked);
+  if(!r.blocked.some(e=>/indent|dedent/i.test(e[1])))return say('Not formatted. Python code cannot be formatted until the listed errors are fixed.');
+  if(!confirm('Try to repair the indentation? This is a best guess and can change what the code does, so check the changed lines. You can use Undo.'))return say('Nothing was changed.');
+  const fix=await job({op:'repair',code,L});
+  if(area.value!==code)return say('The code changed. Format again.');
+  before=code;area.value=fix.out;await check();
+  return say(`Changed the indentation of ${fix.changed.length} line(s), starting at line ${fix.changed[0]}. ${fix.left} problem(s) left. Check the changes before using the code.`)}
  if(r.blocked){render(r.blocked);
   if(!confirm(`Found ${r.blocked.length} possible error(s). Formatting broken code can jumble it. Format anyway?`))return say('Not formatted. Fix the listed errors first.');
   r=await job({op:'format',code,L,force:true})}

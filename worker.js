@@ -89,6 +89,37 @@ async function pretty(code,L,force){
  const out=await run(code,L);
  if((await check(out,L)).errors.length>before.length)throw Error('Formatting would add errors, so your code was left unchanged.');
  return{out}}
+function reindentPython(code){
+ const lines=code.split('\n'),out=[],stack=[{at:0,cls:false}];let depth=0,quote='',cont=false,delta=0,opener=null,head=null;
+ for(const raw of lines){
+  const text=raw.replace(/^[ \t]*/,''),n=raw.slice(0,raw.length-text.length).replace(/\t/g,'        ').length;
+  const inString=!!quote,starts=!inString&&!depth&&!cont,real=starts&&text&&text[0]!=='#';
+  if(real){
+   if(opener){stack.push({at:n,cls:opener.cls,forced:n<=opener.at});opener=null}
+   else{
+    while(stack.length>1&&stack[stack.length-1].forced&&/^(def |async def |class |@)/.test(text)&&n<=stack[stack.length-1].at)stack.pop();
+    if(n<stack[stack.length-1].at){
+     let k=stack.map(f=>f.at).lastIndexOf(n);
+     if(k<0&&/^(@|(async )?def \w+\(\s*(self|cls)\b)/.test(text))k=stack.map(f=>f.cls).lastIndexOf(true);
+     if(k<0)stack.forEach((f,i)=>{if(k<0||Math.abs(f.at-n)<=Math.abs(stack[k].at-n))k=i});
+     stack.length=k+1}}
+   delta=(stack.length-1)*4-n;head={cls:/^class\b/.test(text),at:n}}
+  out.push(inString?raw:text?' '.repeat(Math.max(0,real?(stack.length-1)*4:n+delta))+text:'');
+  let bare='';
+  for(let i=0;i<text.length;i++){const c=text[i];
+   if(quote){if(c==='\\')i++;else if(text.startsWith(quote,i)){i+=quote.length-1;quote=''}continue}
+   if(c==='#')break;
+   if(c==='"'||c==="'"){quote=text.startsWith(c+c+c,i)?c+c+c:c;i+=quote.length-1;bare+='s';continue}
+   if('([{'.includes(c))depth++;else if(')]}'.includes(c))depth=Math.max(0,depth-1);
+   bare+=c}
+  if(quote.length===1&&!text.endsWith('\\'))quote='';
+  cont=!quote&&text.endsWith('\\');
+  if(head&&!depth&&!quote&&!cont&&bare.trim()){if(bare.trim().endsWith(':'))opener=head}}
+ return out.join('\n')}
+async function repair(code){
+ const before=(await check(code,'Python')).errors,out=reindentPython(code),after=(await check(out,'Python')).errors;
+ if(out===code||after.length>=before.length)throw Error('The indentation could not be repaired automatically. Fix the listed lines by hand.');
+ const was=code.split('\n');return{out,left:after.length,changed:out.split('\n').reduce((a,l,i)=>(l.trim()&&l!==was[i]&&a.push(i+1),a),[])}}
 let queue=Promise.resolve();
 onmessage=({data:{id,op,code,L,force}})=>{queue=queue.then(async()=>{
- try{postMessage({id,r:await(op==='check'?check(code,L):pretty(code,L,force))})}catch(x){postMessage({id,err:String(x.message||x)})}})};
+ try{postMessage({id,r:await(op==='check'?check(code,L):op==='repair'?repair(code):pretty(code,L,force))})}catch(x){postMessage({id,err:String(x.message||x)})}})};
