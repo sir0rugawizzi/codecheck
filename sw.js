@@ -1,4 +1,4 @@
-const C='codecheck-v5',B='https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/';
+const C='codecheck-v6',B='https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/';
 const FILES=['./','index.html','app.js','run.js','worker.js','extra.js','manifest.webmanifest','icon.svg',B+'beautify.min.js',B+'beautify-css.min.js',B+'beautify-html.min.js','https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES))));
 self.addEventListener('fetch',e=>{const u=e.request.url;
