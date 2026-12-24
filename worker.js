@@ -26,7 +26,14 @@ async function ruby_parse(code){
   const wasi=new WASI([],[],[]),{instance}=await WebAssembly.instantiate(await(await fetch(D+'@ruby/prism@1.4.0/src/prism.wasm')).arrayBuffer(),{wasi_snapshot_preview1:wasi.wasiImport});
   wasi.initialize(instance);prism=c=>parsePrism(instance.exports,c)}
  return prism(code)}
+let ruff;
 async function check(code,L){
+ let lenient=false;
+ if(L==='Python')try{if(!ruff){const m=await import(D+'@astral-sh/ruff-wasm-web@0.15.0/ruff_wasm.js');await m.default();
+    ruff=new m.Workspace({lint:{select:['E9','F63','F7','F82']}},m.PositionEncoding.Utf16)}
+  let errors=ruff.check(code).map(d=>[d.start_location.row,d.message]);
+  if(errors.length>1)errors=errors.filter(e=>!/found end of file/.test(e[1]));
+  return{errors,full:true}}catch(x){lenient=true}
  if(L==='Ruby')try{const bytes=new TextEncoder().encode(code);return{full:true,errors:(await ruby_parse(code)).errors.map(e=>[new TextDecoder().decode(bytes.slice(0,e.location.startOffset)).split('\n').length,e.message])}}catch(x){}
  if(L==='Lua')try{importScripts(D+'luaparse@0.3.1/luaparse.js');
   try{luaparse.parse(code,{luaVersion:'5.3'});return{errors:[],full:true}}catch(x){if(!x.line)throw x;return{errors:[[x.line,x.message]],full:true}}}catch(x){}
@@ -40,7 +47,7 @@ async function check(code,L){
   if(L==='C'||L==='C++'){const names=[...code.matchAll(/^\s*#\s*define\s+(\w+)/gm)].map(m=>m[1]),lines=code.split('\n');
    for(const e of errors){const s=lines[e[0]-1]||'';
     if(s.trim().startsWith('#')||/\b[A-Z][A-Z0-9_]{2,}\b/.test(s)||names.some(n=>s.includes(n))){e[1]+=' (may be a macro: confirm with the compiler)';unsure=true}}}
-  return{errors,full:true,reused,unsure}}catch(x){if(L==='JavaScript')importScripts(D+'acorn@8.11.3/dist/acorn.js')}
+  return{errors,full:!lenient,reused,unsure}}catch(x){if(L==='JavaScript')importScripts(D+'acorn@8.11.3/dist/acorn.js')}
  return{errors:findErrors(code,L),full:L==='JSON'}}
 const P={JavaScript:['babel','babel','estree'],TypeScript:['typescript','typescript','estree'],JSON:['json','babel','estree'],CSS:['css','postcss'],HTML:['html','html','babel','estree','postcss'],YAML:['yaml','yaml']};
 const prettierBase=()=>importScripts(D+'prettier@3.3.3/standalone.js');

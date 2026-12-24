@@ -32,7 +32,7 @@ async function check(manual){const L=lang(),code=area.value;say('Checking…');
  const real=manual===true&&$('cc').checked&&(L==='C'||L==='C++');
  const r=real?{errors:await compiler(code,L),full:true}:L==='XML'?{errors:findErrors(code,L),full:true}:await job({op:'check',code,L});
  if(area.value!==code||lang()!==L)return;
- render(r.errors);say(`${L}: `+(r.errors.length?`${r.errors.length} problem(s) found`:r.full?'no syntax errors found':'no problems in the basic checks')+(real?' by the compiler':r.reused?' (only changes re-parsed)':''))}
+ render(r.errors);say(`${L}: `+(r.errors.length?`${r.errors.length} problem(s) found`:r.full?'no syntax errors found':'no problems in the basic checks')+(real?' by the compiler':!r.errors.length&&/^(Java|C|C\+\+|C#|Go|Rust|Kotlin|Swift|TypeScript)$/.test(L)?'. Run it to confirm with the compiler.':''))}
 const guard=f=>async()=>{try{await f()}catch(x){say(x.message)}};
 let before=null;
 $('check').onclick=guard(()=>check(true));
