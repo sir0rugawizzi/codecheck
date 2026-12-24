@@ -21,7 +21,7 @@ jobs:
         with: { node-version: 24 }
       - name: Copy the web app
         shell: bash
-        run: mkdir -p desktop/web && cp *.html *.js *.svg *.webmanifest desktop/web/
+        run: mkdir -p desktop/web && cp *.html *.js *.svg *.webmanifest icon-*.png desktop/web/
       - name: Build
         shell: bash
         working-directory: desktop
@@ -49,7 +49,7 @@ jobs:
       - name: Build APK
         run: |
           mkdir -p mobile/www mobile/assets
-          cp *.html *.js *.svg *.webmanifest mobile/www/
+          cp *.html *.js *.svg *.webmanifest icon-*.png mobile/www/
           cp desktop/icon.png mobile/assets/logo.png
           cd mobile
           npm init -y
